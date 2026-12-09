@@ -1,0 +1,101 @@
+{
+  "name": "unfinished-machines",
+  "version": "0.1.0",
+  "description": "Send agent events and traces to Unfinished Machines",
+  "keywords": [
+    "agents",
+    "llm",
+    "observability",
+    "tracing",
+    "opentelemetry",
+    "evaluation"
+  ],
+  "homepage": "https://unfinishedmachines.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/UnfinishedMachines/unfinished-machines-typescript.git"
+  },
+  "bugs": {
+    "url": "https://github.com/UnfinishedMachines/unfinished-machines-typescript/issues"
+  },
+  "author": "Unfinished Machines",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./browser": {
+      "types": "./dist/browser.d.ts",
+      "default": "./dist/browser.js"
+    },
+    "./openrouter": {
+      "types": "./dist/openrouter.d.ts",
+      "default": "./dist/openrouter.js"
+    },
+    "./temporal": {
+      "types": "./dist/temporal.d.ts",
+      "default": "./dist/temporal.js"
+    },
+    "./temporal/workflow-interceptors": {
+      "types": "./dist/temporal-workflow.d.ts",
+      "default": "./dist/temporal-workflow.js"
+    },
+    "./claude-agent-sdk": {
+      "types": "./dist/claude-agent-sdk.d.ts",
+      "default": "./dist/claude-agent-sdk.js"
+    },
+    "./openai-managed-agents": {
+      "types": "./dist/openai-managed-agents.d.ts",
+      "default": "./dist/openai-managed-agents.js"
+    },
+    "./claude-managed-agents": {
+      "types": "./dist/claude-managed-agents.d.ts",
+      "default": "./dist/claude-managed-agents.js"
+    },
+    "./cursor-agent-sdk": {
+      "types": "./dist/cursor-agent-sdk.d.ts",
+      "default": "./dist/cursor-agent-sdk.js"
+    },
+    "./simulation": {
+      "types": "./dist/simulation.d.ts",
+      "default": "./dist/simulation.js"
+    },
+    "./pi-agent": {
+      "types": "./dist/pi-agent.d.ts",
+      "default": "./dist/pi-agent.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --test --test-concurrency=1 test/*.test.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "prepare": "node scripts/prepare.mjs"
+  },
+  "devDependencies": {
+    "@ai-sdk/openai": "^4.0.129",
+    "@ai-sdk/otel": "^1.0.190",
+    "@opentelemetry/api": "^1.9.1",
+    "@opentelemetry/exporter-trace-otlp-proto": "^0.220.0",
+    "@opentelemetry/sdk-trace-node": "^2.12.1",
+    "@types/node": "^22.0.0",
+    "ai": "^7.1.0",
+    "typescript": "^5.6.0",
+    "zod": "^4.6.7"
+  },
+  "bin": {
+    "unfinished-machines": "./dist/cli.js"
+  }
+}

@@ -1,0 +1,94 @@
+# Release to npm, on a version tag (v0.1.0). Trusted publishing: npm trusts this workflow of
+# this repository in the environment "npm" (OpenID Connect), so no token is stored anywhere,
+# and the package is published with a provenance statement.
+# npm cannot trust a workflow for a package that does not exist yet: the first version is
+# published by hand, and this workflow then skips it.
+# Made by the export script of the repository the SDK is developed in: edit it there.
+name: release
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+", "v[0-9]+.[0-9]+.[0-9]+-*"]
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: The tag is the version in package.json
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::the tag is $GITHUB_REF_NAME, package.json says $version"; exit 1
+          fi
+      - name: Test
+        run: |
+          npm ci
+          npx tsc --noEmit
+          npm test
+      - name: Pack
+        run: |
+          npm pack
+          tar -tzf unfinished-machines-*.tgz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package
+          path: unfinished-machines-*.tgz
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: npm
+      url: https://www.npmjs.com/package/unfinished-machines
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package
+      - name: Publish, unless this version is on npm already
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          # Trusted publishing needs npm 11.5.1 or later.
+          node -e 'const [a,b,c]=process.argv[1].split(".").map(Number); process.exit(a>11||(a===11&&(b>5||(b===5&&c>=1)))?0:1)' "$(npm --version)" \
+            || { echo "::error::npm $(npm --version) is too old for trusted publishing"; exit 1; }
+          if npm view "unfinished-machines@$version" version >/dev/null 2>&1; then
+            echo "unfinished-machines@$version is on npm already: nothing to publish"; exit 0
+          fi
+          npm publish "./unfinished-machines-$version.tgz" --provenance --access public
+
+  github-release:
+    needs: publish
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package
+      - name: A GitHub release with the package npm has
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "$GITHUB_REF_NAME" unfinished-machines-*.tgz --verify-tag --title "$GITHUB_REF_NAME" --notes "https://www.npmjs.com/package/unfinished-machines/v/${GITHUB_REF_NAME#v}"
