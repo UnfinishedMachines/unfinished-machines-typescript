@@ -1,6 +1,6 @@
 {
   "name": "unfinished-machines",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Send agent events and traces to Unfinished Machines",
   "keywords": [
     "agents",

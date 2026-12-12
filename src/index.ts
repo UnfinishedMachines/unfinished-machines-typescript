@@ -17,7 +17,7 @@ import { isRedirect, redirectHost, safeAddress, shown, yes } from "./address.ts"
 
 export { localHost, loopbackHost, safeAddress } from "./address.ts";
 
-export const VERSION = "0.1.0";
+export const VERSION = "0.1.1";
 const DEFAULT_ENDPOINT = "https://api.unfinishedmachines.com/v1";
 const ASSOC = "traceloop.association.properties.";
 const MAX_TEXT = 1_000_000;
@@ -758,6 +758,19 @@ export class Interaction {
   private traceId = hex(16);
   /** The span that steps hang under when nothing else is running: set when a trace is continued. */
   private root?: SpanContext;
+  /**
+   * Milliseconds from the moment of `begin` to the `timestamp` it was given. The steps of a turn
+   * that is recorded later than it happened are moved by as much: a tool call made a second
+   * after `begin` is recorded a second after `timestamp`.
+   */
+  private shift = 0;
+
+  /** @internal The turn was begun with a time of its own. */
+  datedAt(timestamp: string | Date | undefined): void {
+    if (timestamp === undefined) return;
+    const at = timestamp instanceof Date ? timestamp.getTime() : Date.parse(timestamp);
+    if (Number.isFinite(at)) this.shift = at - Date.now();
+  }
 
   /** @internal Continue a trace that another process started. */
   continueTrace(traceId: string, spanId?: string): void {
@@ -842,7 +855,7 @@ export class Interaction {
   trackTool(call: ToolCallRecord): void {
     if (!this.client?.tracing) return;
     try {
-      const end = call.endedAt ?? Date.now();
+      const end = call.endedAt ?? Date.now() + this.shift;
       this.emit("tool", call.name, call.input, call.output, end - (call.durationMs ?? 0), end, call.error, hex(8), spanStore.getStore() ?? this.root);
     } catch (error) {
       this.client.log.warn(`could not record a tool call: ${String(error)}`);
@@ -853,7 +866,7 @@ export class Interaction {
   trackModelCall(call: ModelCallRecord): void {
     if (!this.client?.tracing) return;
     try {
-      const end = call.endedAt ?? Date.now();
+      const end = call.endedAt ?? Date.now() + this.shift;
       const more: Record<string, string> = { "gen_ai.operation.name": "chat", "gen_ai.request.model": call.model };
       if (call.inputTokens !== undefined) more["gen_ai.usage.input_tokens"] = String(call.inputTokens);
       if (call.outputTokens !== undefined) more["gen_ai.usage.output_tokens"] = String(call.outputTokens);
@@ -869,7 +882,7 @@ export class Interaction {
     if (!this.client?.tracing) return fn(step);
     const parent = spanStore.getStore() ?? this.root;
     const spanId = hex(8);
-    const start = Date.now();
+    const start = Date.now() + this.shift;
     let failure: string | undefined;
     let result: T | undefined;
     try {
@@ -880,7 +893,7 @@ export class Interaction {
       throw error;
     } finally {
       try {
-        this.emit(kind, name, input, step.output === undefined ? result : step.output, start, Date.now(), failure, spanId, parent);
+        this.emit(kind, name, input, step.output === undefined ? result : step.output, start, Date.now() + this.shift, failure, spanId, parent);
       } catch { /* telemetry must not replace the caller's result or error */ }
     }
   }
@@ -1048,6 +1061,7 @@ export class UnfinishedMachines {
       const eventId = options.eventId || crypto.randomUUID();
       if (!sampled(eventId, this.sampleRate)) return new Interaction(null, { event_id: eventId, user_id: "", event: "", convo_id: "" });
       const turn = new Interaction(this, { event_id: eventId, user_id: options.userId, event: options.event, convo_id: options.convoId ?? "" });
+      turn.datedAt(options.timestamp);
       turn.send({
         user_id: options.userId, event: options.event, timestamp: iso(options.timestamp),
         ai_data: { input: options.input === undefined ? undefined : this.whole(options.input), model: options.model, convo_id: options.convoId },

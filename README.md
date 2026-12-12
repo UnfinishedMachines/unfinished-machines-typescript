@@ -83,7 +83,7 @@ Opens an event and returns an interaction. The event is sent at once, marked pen
 | `properties` | An object of anything else |
 | `featureFlags` | The feature flags the turn ran with, such as `{ new_prompt: true }`. Each becomes the property `flag.<name>`; see [Compare](https://unfinishedmachines.com/docs/platform/compare) |
 | `attachments` | A list of `{ type: "text" | "code" | "image" | "iframe", value, name?, role?, language? }`. `value` is a string, a `Uint8Array` (a `Buffer` is one) or an `ArrayBuffer`; for a file, give `path` in its place. See [Large attachments and long text](#large-attachments-and-long-text) |
-| `timestamp` | A `Date` or ISO-8601 string, if the turn started earlier than now |
+| `timestamp` | A `Date` or ISO-8601 string, if the turn started earlier than now. The steps recorded in the turn are dated from it; see [Model calls](#model-calls) |
 
 If `userId` or `event` is blank, an error is logged and the returned interaction does nothing.
 
@@ -112,7 +112,7 @@ await um.flush();
 | `setProperty(key, value)`, `setProperties(object)` | Add properties. Nested objects merge |
 | `addAttachments(list)` | Add attachments |
 | `withTool`, `withTask`, `trackTool` | Record steps; see below |
-| `trackModelCall({ model, inputTokens?, outputTokens?, input?, output?, error?, durationMs? })` | Record a model call that has already happened, when nothing records it for you |
+| `trackModelCall({ model, inputTokens?, outputTokens?, input?, output?, error?, durationMs?, endedAt? })` | Record a model call that has already happened. See [Model calls](#model-calls) |
 | `finish({ output?, model?, properties? })` | Close the event. The promise resolves once the closing update has been sent; it never rejects |
 
 ### `um.resume(eventId, { userId?, event?, convoId? })`
@@ -167,6 +167,34 @@ await turn.withTask("plan", {}, async (step) => {
 turn.trackTool({ name: "send_email", input: { to: "user_123" }, error: "SMTP timeout", durationMs: 5000 });
 
 await turn.finish({ output: "It has shipped, but I could not email you." });
+await um.flush();
+```
+
+## Model calls
+
+The SDK does not record calls made with a model client by itself. Record each call on its turn with `turn.trackModelCall(...)`, with the token counts the client gave you. The call becomes a step of that turn's event, never an event of its own, and its token counts are what [Usage and cost](https://unfinishedmachines.com/docs/platform/cost-tracking) is worked out from.
+
+```ts
+import { UnfinishedMachines } from "unfinished-machines";
+
+const um = new UnfinishedMachines();
+const turn = um.begin({ userId: "user_123", event: "support_agent", input: "Where is my order?" });
+turn.trackModelCall({ model: "claude-fable-5-2", inputTokens: 1200, outputTokens: 300, durationMs: 1800 });
+await turn.finish({ output: "It arrives Friday." });
+await um.flush();
+```
+
+`trackAi` sends an event with no model calls, so it has no token counts and its cost can only be estimated. To record a past turn with its model calls, open it with `begin` and give it the time it happened. The steps you record in it are dated from that time: a step recorded one second after `begin` is dated one second after `timestamp`. A step you give its own `endedAt` (milliseconds since 1970) keeps it.
+
+```ts
+import { UnfinishedMachines } from "unfinished-machines";
+
+const um = new UnfinishedMachines();
+const turn = um.begin({ userId: "user_123", event: "support_agent", input: "Where is my order?",
+                        timestamp: "2026-12-01T09:30:00Z" });
+turn.trackTool({ name: "lookup_order", input: "A-1001", output: "shipped", durationMs: 120 });
+turn.trackModelCall({ model: "claude-fable-5-2", inputTokens: 1200, outputTokens: 300 });
+await turn.finish({ output: "It arrives Friday." });
 await um.flush();
 ```
 
@@ -271,7 +299,7 @@ Upload addresses that the server hands out follow the same rule. An upload addre
 Everything else in the package that sends a key follows it too, and none of it follows a redirect:
 
 - `new Reader(...)` throws, and a redirect is a `ReadError` with the code `redirect`. `allowHttp: true` is its option.
-- The `unfinished-machines` command (`signup`, `check`, `simulate`) prints the problem and exits with status 2.
+- The `unfinished-machines` command (`check`, `simulate`) prints the problem and exits with status 2.
 - `Simulation.fromRequest` gives no simulated tools for an address that breaks the rule. `allowHttp: true` is its option.
 
 For all three, `UM_ALLOW_HTTP=1` lifts the rule.
